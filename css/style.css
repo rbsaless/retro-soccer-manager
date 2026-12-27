@@ -1158,6 +1158,20 @@ canvas {
 .manager-form-e { background: #8a8a8a; }
 .manager-form-d { background: #c62828; }
 .manager-form-empty { background: transparent; color: #666; border-style: dashed; }
+.manager-position-strip {
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px;
+    color: #ddd; background: rgba(255,234,0,0.08);
+    border: 2px solid rgba(255,234,0,0.45);
+    padding: 8px 10px; margin: 10px 0 4px; text-align: center; line-height: 1.45;
+}
+.manager-position-strip b { color: #FFEA00; }
+.manager-history-card { text-align: left; }
+.manager-history-row {
+    display: flex; justify-content: space-between; gap: 12px;
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 16px;
+    color: #ddd; margin: 5px 0;
+}
+.manager-history-row b { color: #FFEA00; text-align: right; }
 .manager-vs { color: #888; }
 .manager-end-card { text-align: center; border-color: #FFEA00; }
 .manager-end-title { color: #FFEA00; font-size: 15px; line-height: 1.7; margin-bottom: 8px; }

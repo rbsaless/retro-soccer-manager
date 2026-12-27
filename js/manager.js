@@ -387,7 +387,8 @@ function managerCreateSeason(opts) {
         calendarIndex: 0,
         lastEvent: null,
         finished: false,
-        summary: null
+        summary: null,
+        history: opts.history || []
     };
 }
 function managerInitialDivisions() {
@@ -607,6 +608,44 @@ function managerDivisionTables(state) {
     });
     return tables;
 }
+// Temporada 1 = 2025, Temporada 2 = 2026, e assim por diante.
+function managerSeasonYear(season) { return 2024 + season; }
+// Garante o histórico de campeões (carreiras salvas antes dele existir
+// começam vazias; se a temporada já terminou, registra a partir do resumo).
+function managerEnsureHistory(state) {
+    if (!state) return state;
+    if (!Array.isArray(state.history)) state.history = [];
+    if (state.finished && state.summary &&
+        !state.history.some(h => h.season === state.season)) {
+        managerRecordHistory(state);
+    }
+    return state;
+}
+// Guarda os campeões da temporada encerrada: estadual, Séries A/B/C/D,
+// Copa do Brasil, Libertadores e Mundial, mais a sua campanha na liga.
+function managerRecordHistory(state) {
+    if (!Array.isArray(state.history)) state.history = [];
+    const sum = state.summary;
+    if (!sum || state.history.some(h => h.season === state.season)) return state;
+    state.history.push({
+        season: state.season,
+        year: managerSeasonYear(state.season),
+        estadualName: state.estadual.name,
+        estadual: sum.estadualChampion,
+        serieA: sum.leagueChampions.A,
+        serieB: sum.leagueChampions.B,
+        serieC: sum.leagueChampions.C,
+        serieD: sum.leagueChampions.D,
+        copa: sum.copaChampion,
+        libertadores: sum.libertadoresChampion,
+        mundial: sum.mundialChampion,
+        myTeamId: state.myTeamId,
+        myDivision: sum.myDivision,
+        myPosition: sum.myPosition,
+        myPoints: sum.myPoints
+    });
+    return state;
+}
 function managerFinishSeason(state) {
     state.finished = true;
     const tables = managerDivisionTables(state);
@@ -634,6 +673,7 @@ function managerFinishSeason(state) {
         nextDivisions: next,
         libertadoresQualified: tables.A.slice(0, 4).map(r => r.id)
     };
+    managerRecordHistory(state);
     return state;
 }
 // Gancho lido pelo fim de partida (replay-penalties.js): na volta de um
@@ -844,6 +884,7 @@ const MANAGER_HUB_TABS = [
     { key: 'JOGOS', label: 'JOGOS' },
     { key: 'TABELA', label: 'TABELA' },
     { key: 'COPAS', label: 'COPAS' },
+    { key: 'HISTORICO', label: 'HISTÓRICO' },
     { key: 'ESCALACAO', label: 'ESCALAÇÃO' }
 ];
 function managerUserAliveIn(knockout) {
@@ -995,6 +1036,90 @@ function managerLastResultHTML(state) {
             ? `${wins}V · ${draws}E · ${losses}D nos últimos ${last10.length} jogo${last10.length > 1 ? 's' : ''}`
             : 'O retrospecto aparece aqui depois do primeiro jogo.'}</p>
     </div>`;
+}
+// Faixa fixa no topo do hub (todas as abas): sua posição atual no
+// campeonato do próximo jogo, sua posição no Brasileirão e o último
+// resultado.
+function managerPositionStripHTML(state) {
+    const div = managerMyDivision(state);
+    const leagueTable = managerStandingsFromRounds(
+        state.leagues[div].rounds, state.divisions[div], managerTeamName);
+    const leaguePos = leagueTable.findIndex(r => r.id === state.myTeamId) + 1;
+    const leagueRow = leagueTable[leaguePos - 1];
+    const parts = [];
+    if (state.finished) {
+        parts.push(`Temporada ${state.season} encerrada`);
+    } else {
+        const event = managerNextEvent(state);
+        if (event && event.type === 'ESTADUAL') {
+            const table = managerStandingsFromRounds(
+                state.estadual.rounds, state.estadual.teams, managerTeamName);
+            const pos = table.findIndex(r => r.id === state.myTeamId) + 1;
+            const row = table[pos - 1];
+            parts.push(`${state.estadual.name}: <b>${pos}º</b> · ${row.pts} pts (${row.pj} jogos)`);
+        } else if (event && (event.type === 'COPA' || event.type === 'LIBERTADORES')) {
+            const phases = event.type === 'COPA' ? MANAGER_COPA_PHASES : MANAGER_LIB_PHASES;
+            const comp = event.type === 'COPA' ? 'Copa do Brasil' : 'Libertadores';
+            parts.push(`${comp}: <b>${phases[event.phase]}</b>`);
+        } else if (event && event.type === 'MUNDIAL') {
+            parts.push('Mundial: <b>final</b>');
+        }
+    }
+    parts.push(`Brasileirão Série ${div}: <b>${leaguePos}º</b> · ${leagueRow.pts} pts (${leagueRow.pj} jogos)`);
+    const results = managerMyResults(state);
+    const last = results[results.length - 1];
+    if (last) {
+        parts.push(`Último: ${managerTeamName(last.home)} <b>${last.hg} x ${last.ag}</b> ` +
+            `${managerTeamName(last.away)} (${last.letter})`);
+    }
+    return `<div class="manager-position-strip">${parts.join(' &nbsp;·&nbsp; ')}</div>`;
+}
+// Aba HISTÓRICO: campeões de cada temporada guardados ano a ano
+// (Temporada 1 = 2025), com a temporada atual em andamento no topo.
+function managerHistoryHTML() {
+    const state = managerState;
+    managerEnsureHistory(state);
+    const champ = id => id ? `<b>${managerTeamName(id)}</b>` : '—';
+    const card = (title, rows) => `<div class="manager-card manager-history-card">
+        <div class="manager-card-title">${title}</div>` +
+        rows.map(r => `<p class="manager-history-row"><span>${r[0]}</span>${r[1]}</p>`).join('') +
+        `</div>`;
+    let html = `<h3 class="manager-section">HISTÓRICO DE CAMPEÕES</h3>
+        <p class="manager-note">Os campeões de cada temporada ficam guardados aqui,
+        ano a ano: estadual, Brasileirão das Séries A, B, C e D, Copa do Brasil,
+        Libertadores e Mundial.</p>`;
+    if (!state.finished) {
+        html += card(`${managerSeasonYear(state.season)} · TEMPORADA ${state.season} (EM ANDAMENTO)`, [
+            [`Estadual (${state.estadual.name})`, champ(state.estadual.champion)],
+            ['Copa do Brasil', champ(state.copa.champion)],
+            ['Libertadores', champ(state.libertadores.champion)],
+            ['Mundial', champ(state.mundial ? state.mundial.champion : null)],
+            ['Brasileirão', 'decide no fim da temporada']
+        ]);
+    }
+    const past = state.history.slice().sort((a, b) => b.season - a.season);
+    if (!past.length && state.finished) {
+        // O resumo da temporada recém-encerrada já entra pelo histórico.
+    } else if (!past.length) {
+        html += `<p class="manager-note">Nenhuma temporada encerrada ainda nesta carreira.
+            Quando esta temporada terminar, os campeões de ${managerSeasonYear(state.season)}
+            aparecem aqui e ficam guardados pras próximas.</p>`;
+    }
+    past.forEach(h => {
+        html += card(`${h.year} · TEMPORADA ${h.season}`, [
+            [`Estadual (${h.estadualName})`, champ(h.estadual)],
+            ['Brasileirão Série A', champ(h.serieA)],
+            ['Brasileirão Série B', champ(h.serieB)],
+            ['Brasileirão Série C', champ(h.serieC)],
+            ['Brasileirão Série D', champ(h.serieD)],
+            ['Copa do Brasil', champ(h.copa)],
+            ['Libertadores', champ(h.libertadores)],
+            ['Mundial', champ(h.mundial)],
+            [`Seu ${managerTeamName(h.myTeamId)}`,
+                `<b>${h.myPosition}º na Série ${h.myDivision}</b> · ${h.myPoints} pts`]
+        ]);
+    });
+    return html;
 }
 function managerInicioHTML() {
     const state = managerState;
@@ -1179,6 +1304,7 @@ function managerBindPlayButtons(scopeEl) {
 function renderManagerHub() {
     const el = managerContentEl();
     const state = managerState;
+    managerEnsureHistory(state);
     if (!MANAGER_HUB_TABS.some(t => t.key === managerHubTab)) managerHubTab = 'INICIO';
     let body = '';
     if (managerHubTab === 'INICIO') body = managerInicioHTML();
@@ -1186,15 +1312,16 @@ function renderManagerHub() {
     else if (managerHubTab === 'JOGOS') body = managerCurrentGamesHTML();
     else if (managerHubTab === 'TABELA') body = managerTabelaHTML();
     else if (managerHubTab === 'COPAS') body = managerCopasHTML();
+    else if (managerHubTab === 'HISTORICO') body = managerHistoryHTML();
     else if (managerHubTab === 'ESCALACAO') body = '<div id="manager-setup-slot"></div>';
 
     el.innerHTML = `<h2 class="menu-title manager-title">MODO DIRIGENTE<br>
-        <span class="subtitle">${managerTeamName(state.myTeamId)} · SÉRIE ${managerMyDivision(state)} · TEMPORADA ${state.season}</span></h2>
+        <span class="subtitle">${managerTeamName(state.myTeamId)} · SÉRIE ${managerMyDivision(state)} · TEMPORADA ${state.season} (${managerSeasonYear(state.season)})</span></h2>
         <nav class="manager-tabs manager-main-tabs">` +
         MANAGER_HUB_TABS.map(t =>
             `<button class="manager-tab-btn${t.key === managerHubTab ? ' active' : ''}"
                 data-tab="${t.key}">${t.label}</button>`).join('') +
-        `</nav>` + body;
+        `</nav>` + managerPositionStripHTML(state) + body;
     el.scrollTop = 0;
 
     el.querySelectorAll('[data-tab]').forEach(btn => {
@@ -1245,7 +1372,8 @@ function managerNewSeason() {
         tactics: managerState.tactics,
         lineup: managerState.lineup,
         lineupFormation: managerState.lineupFormation,
-        lastPlayMode: managerState.lastPlayMode
+        lastPlayMode: managerState.lastPlayMode,
+        history: managerState.history || []
     };
     managerState = managerCreateSeason({
         myTeamId: keep.myTeamId,
@@ -1256,7 +1384,8 @@ function managerNewSeason() {
         tactics: keep.tactics,
         lineup: keep.lineup,
         lineupFormation: keep.lineupFormation,
-        lastPlayMode: keep.lastPlayMode
+        lastPlayMode: keep.lastPlayMode,
+        history: keep.history
     });
     managerHubTab = 'INICIO';
     managerSave();
