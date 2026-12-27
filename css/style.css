@@ -1139,6 +1139,25 @@ canvas {
     font-size: 13px; line-height: 1.6; flex-wrap: wrap;
 }
 .manager-vs-big { color: #FFEA00; font-size: 16px; }
+.manager-last-card { text-align: center; }
+.manager-last-card .manager-card-title { text-align: center; }
+.manager-last-score { color: #FFEA00; font-size: 16px; }
+.manager-form-label {
+    color: #FFEA00; font-size: 10px; letter-spacing: .6px; margin: 14px 0 8px;
+}
+.manager-form-row {
+    display: flex; justify-content: center; gap: 6px; flex-wrap: wrap;
+}
+.manager-form-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 50%;
+    font-family: 'Press Start 2P', monospace; font-size: 11px;
+    border: 2px solid rgba(255,255,255,0.55); color: #fff;
+}
+.manager-form-v { background: #1e9e4a; }
+.manager-form-e { background: #8a8a8a; }
+.manager-form-d { background: #c62828; }
+.manager-form-empty { background: transparent; color: #666; border-style: dashed; }
 .manager-vs { color: #888; }
 .manager-end-card { text-align: center; border-color: #FFEA00; }
 .manager-end-title { color: #FFEA00; font-size: 15px; line-height: 1.7; margin-bottom: 8px; }

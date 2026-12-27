@@ -933,6 +933,69 @@ function managerCurrentGamesHTML() {
         `<div class="wc-fixtures-list">` +
         fixtures.map(managerFixtureRowHTML).join('') + `</div>`;
 }
+// Seus jogos já disputados nesta temporada, em ordem de calendário
+// (estadual, liga e copas intercaladas, Mundial por último). Cada item:
+// { label, home, away, hg, ag, letter, penNote } — letter é V/E/D do seu
+// ponto de vista, pelo placar do tempo normal.
+function managerMyResults(state) {
+    const results = [];
+    const upto = state.finished ? state.calendar.length : state.calendarIndex;
+    for (let i = 0; i < upto; i++) {
+        const event = state.calendar[i];
+        const fixture = managerEventMyFixture(state, event);
+        if (!fixture || !fixture.played) continue;
+        const mine = state.myTeamId;
+        const myGoals = fixture.home === mine ? fixture.hg : fixture.ag;
+        const oppGoals = fixture.home === mine ? fixture.ag : fixture.hg;
+        let penNote = '';
+        if (event.type === 'MUNDIAL' && state.mundial && state.mundial.pen) {
+            const p = state.mundial.pen;
+            penNote = ` (pênaltis ${p.a}-${p.b})`;
+        } else if ((event.type === 'COPA' || event.type === 'LIBERTADORES') &&
+            event.leg === 2) {
+            const tie = managerEventMyTie(state, event);
+            if (tie && tie.pen) penNote = ` (pênaltis ${tie.pen.a}-${tie.pen.b})`;
+        }
+        results.push({
+            label: managerEventLabel(state, event),
+            home: fixture.home, away: fixture.away,
+            hg: fixture.hg, ag: fixture.ag, penNote,
+            letter: myGoals > oppGoals ? 'V' : myGoals < oppGoals ? 'D' : 'E'
+        });
+    }
+    return results;
+}
+// Cartão da tela principal: resultado do seu último jogo e, embaixo, o
+// retrospecto dos últimos 10 jogos (V/E/D da esquerda pra direita, do mais
+// antigo pro mais recente; espaços vazios enquanto não fecha 10).
+function managerLastResultHTML(state) {
+    const results = managerMyResults(state);
+    const last = results[results.length - 1];
+    const last10 = results.slice(-10);
+    const badges = last10.map(r =>
+        `<span class="manager-form-badge manager-form-${r.letter.toLowerCase()}"` +
+        ` title="${managerTeamName(r.home)} ${r.hg}-${r.ag} ${managerTeamName(r.away)}">${r.letter}</span>`
+    ).join('') + '<span class="manager-form-badge manager-form-empty">·</span>'
+        .repeat(Math.max(0, 10 - last10.length));
+    const wins = last10.filter(r => r.letter === 'V').length;
+    const draws = last10.filter(r => r.letter === 'E').length;
+    const losses = last10.filter(r => r.letter === 'D').length;
+    return `<div class="manager-card manager-last-card">
+        <div class="manager-card-title">ÚLTIMO JOGO${last ? ' · ' + last.label : ''}</div>` +
+        (last
+            ? `<div class="manager-next-match">
+                <span>${managerCrestHTML(last.home)} ${managerTeamName(last.home)}</span>
+                <span class="manager-last-score">${last.hg} x ${last.ag}</span>
+                <span>${managerTeamName(last.away)} ${managerCrestHTML(last.away)}</span>
+               </div>${last.penNote ? `<p class="manager-note">${last.penNote.trim()}</p>` : ''}`
+            : `<p class="manager-note">Você ainda não jogou nesta temporada.</p>`) +
+        `<div class="manager-form-label">ÚLTIMOS 10 JOGOS</div>
+        <div class="manager-form-row">${badges}</div>
+        <p class="manager-note">${last10.length
+            ? `${wins}V · ${draws}E · ${losses}D nos últimos ${last10.length} jogo${last10.length > 1 ? 's' : ''}`
+            : 'O retrospecto aparece aqui depois do primeiro jogo.'}</p>
+    </div>`;
+}
 function managerInicioHTML() {
     const state = managerState;
     const div = managerMyDivision(state);
@@ -966,7 +1029,7 @@ function managerInicioHTML() {
                 `<p>⬆ Sobem pra Série ${m.upper}: ${names(m.promoted)}<br>
                  ⬇ Caem pra Série ${m.lower}: ${names(m.relegated)}</p>`).join('') +
             `<p>Libertadores da próxima temporada (G4 da Série A): ${names(s.libertadoresQualified)}.</p>
-        </div>
+        </div>` + managerLastResultHTML(state) + `
         <div class="manager-actions">
             <button id="btn-manager-new-season" class="menu-btn">▶ NOVA TEMPORADA</button>
             <button id="btn-manager-restart" class="menu-btn menu-btn-alt">TROCAR DE TIME</button>
@@ -1007,7 +1070,7 @@ function managerInicioHTML() {
         <p class="manager-note">Série ${div}: você está em <b>${myPos}º</b> com ${myRow.pts} pontos
             (${myRow.pj} jogos).</p>
     </div>
-    ` + managerPlayButtonsHTML() + `
+    ` + managerLastResultHTML(state) + managerPlayButtonsHTML() + `
     <div class="manager-actions">
         <button id="btn-manager-setup" class="menu-btn menu-btn-alt">📋 ESCALAÇÃO E TÁTICA</button>
     </div>`;
