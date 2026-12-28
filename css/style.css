@@ -1172,6 +1172,11 @@ canvas {
     color: #ddd; margin: 5px 0;
 }
 .manager-history-row b { color: #FFEA00; text-align: right; }
+.manager-history-year {
+    font-family: 'Press Start 2P', monospace; font-size: 11px; color: #FFEA00;
+}
+.manager-history-champion { text-align: right; }
+.manager-history-sub { color: #999; font-size: 14px; }
 .manager-vs { color: #888; }
 .manager-end-card { text-align: center; border-color: #FFEA00; }
 .manager-end-title { color: #FFEA00; font-size: 15px; line-height: 1.7; margin-bottom: 8px; }

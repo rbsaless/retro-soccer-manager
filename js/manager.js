@@ -1074,51 +1074,69 @@ function managerPositionStripHTML(state) {
     }
     return `<div class="manager-position-strip">${parts.join(' &nbsp;·&nbsp; ')}</div>`;
 }
-// Aba HISTÓRICO: campeões de cada temporada guardados ano a ano
-// (Temporada 1 = 2025), com a temporada atual em andamento no topo.
+// Aba HISTÓRICO: dentro dela, uma aba por competição. Clicando numa
+// competição, aparece a lista de campeões de todas as edições, um embaixo
+// do outro: 2025, 2026, 2027... (Temporada 1 = 2025).
+const MANAGER_HISTORY_COMPETITIONS = [
+    { key: 'ESTADUAL', label: 'ESTADUAL', field: 'estadual' },
+    { key: 'SERIE_A', label: 'SÉRIE A', field: 'serieA' },
+    { key: 'SERIE_B', label: 'SÉRIE B', field: 'serieB' },
+    { key: 'SERIE_C', label: 'SÉRIE C', field: 'serieC' },
+    { key: 'SERIE_D', label: 'SÉRIE D', field: 'serieD' },
+    { key: 'COPA', label: 'COPA DO BRASIL', field: 'copa' },
+    { key: 'LIBERTADORES', label: 'LIBERTADORES', field: 'libertadores' },
+    { key: 'MUNDIAL', label: 'MUNDIAL', field: 'mundial' }
+];
+let managerHistoryCompetition = 'SERIE_A';
+// Campeão da competição na temporada atual, se já tiver saído.
+function managerCurrentChampion(state, key) {
+    if (key === 'ESTADUAL') return state.estadual.champion;
+    if (key === 'COPA') return state.copa.champion;
+    if (key === 'LIBERTADORES') return state.libertadores.champion;
+    if (key === 'MUNDIAL') return state.mundial ? state.mundial.champion : null;
+    return null; // ligas só decidem no fim da temporada
+}
 function managerHistoryHTML() {
     const state = managerState;
     managerEnsureHistory(state);
-    const champ = id => id ? `<b>${managerTeamName(id)}</b>` : '—';
-    const card = (title, rows) => `<div class="manager-card manager-history-card">
-        <div class="manager-card-title">${title}</div>` +
-        rows.map(r => `<p class="manager-history-row"><span>${r[0]}</span>${r[1]}</p>`).join('') +
-        `</div>`;
+    if (!MANAGER_HISTORY_COMPETITIONS.some(c => c.key === managerHistoryCompetition)) {
+        managerHistoryCompetition = 'SERIE_A';
+    }
+    const comp = MANAGER_HISTORY_COMPETITIONS.find(
+        c => c.key === managerHistoryCompetition);
     let html = `<h3 class="manager-section">HISTÓRICO DE CAMPEÕES</h3>
-        <p class="manager-note">Os campeões de cada temporada ficam guardados aqui,
-        ano a ano: estadual, Brasileirão das Séries A, B, C e D, Copa do Brasil,
-        Libertadores e Mundial.</p>`;
-    if (!state.finished) {
-        html += card(`${managerSeasonYear(state.season)} · TEMPORADA ${state.season} (EM ANDAMENTO)`, [
-            [`Estadual (${state.estadual.name})`, champ(state.estadual.champion)],
-            ['Copa do Brasil', champ(state.copa.champion)],
-            ['Libertadores', champ(state.libertadores.champion)],
-            ['Mundial', champ(state.mundial ? state.mundial.champion : null)],
-            ['Brasileirão', 'decide no fim da temporada']
-        ]);
+        <p class="manager-note">Escolha a competição: a lista mostra o campeão
+        de cada edição, ano a ano.</p>
+        <div class="manager-tabs">` +
+        MANAGER_HISTORY_COMPETITIONS.map(c =>
+            `<button class="manager-tab-btn${c.key === comp.key ? ' active' : ''}"
+                data-history-comp="${c.key}">${c.label}</button>`).join('') +
+        `</div>
+        <div class="manager-card manager-history-card">
+        <div class="manager-card-title">${comp.label} — CAMPEÕES</div>`;
+    for (let season = 1; season <= state.season; season++) {
+        const year = managerSeasonYear(season);
+        const record = state.history.find(h => h.season === season);
+        let champion;
+        if (record) {
+            const id = record[comp.field];
+            champion = id
+                ? `${managerCrestHTML(id)} <b>${managerTeamName(id)}</b>` +
+                    (comp.key === 'ESTADUAL' && record.estadualName
+                        ? ` <span class="manager-history-sub">(${record.estadualName})</span>` : '')
+                : '—';
+        } else if (season === state.season && !state.finished) {
+            const id = managerCurrentChampion(state, comp.key);
+            champion = id
+                ? `${managerCrestHTML(id)} <b>${managerTeamName(id)}</b>`
+                : '<span class="manager-history-sub">em andamento</span>';
+        } else {
+            champion = '<span class="manager-history-sub">sem registro</span>';
+        }
+        html += `<p class="manager-history-row"><span class="manager-history-year">${year}</span>` +
+            `<span class="manager-history-champion">${champion}</span></p>`;
     }
-    const past = state.history.slice().sort((a, b) => b.season - a.season);
-    if (!past.length && state.finished) {
-        // O resumo da temporada recém-encerrada já entra pelo histórico.
-    } else if (!past.length) {
-        html += `<p class="manager-note">Nenhuma temporada encerrada ainda nesta carreira.
-            Quando esta temporada terminar, os campeões de ${managerSeasonYear(state.season)}
-            aparecem aqui e ficam guardados pras próximas.</p>`;
-    }
-    past.forEach(h => {
-        html += card(`${h.year} · TEMPORADA ${h.season}`, [
-            [`Estadual (${h.estadualName})`, champ(h.estadual)],
-            ['Brasileirão Série A', champ(h.serieA)],
-            ['Brasileirão Série B', champ(h.serieB)],
-            ['Brasileirão Série C', champ(h.serieC)],
-            ['Brasileirão Série D', champ(h.serieD)],
-            ['Copa do Brasil', champ(h.copa)],
-            ['Libertadores', champ(h.libertadores)],
-            ['Mundial', champ(h.mundial)],
-            [`Seu ${managerTeamName(h.myTeamId)}`,
-                `<b>${h.myPosition}º na Série ${h.myDivision}</b> · ${h.myPoints} pts`]
-        ]);
-    });
+    html += `</div>`;
     return html;
 }
 function managerInicioHTML() {
@@ -1327,6 +1345,12 @@ function renderManagerHub() {
     el.querySelectorAll('[data-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
             managerHubTab = btn.getAttribute('data-tab');
+            renderManagerHub();
+        });
+    });
+    el.querySelectorAll('[data-history-comp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            managerHistoryCompetition = btn.getAttribute('data-history-comp');
             renderManagerHub();
         });
     });
